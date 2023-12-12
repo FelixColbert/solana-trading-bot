@@ -1,9 +1,11 @@
-import { BigNumberish, Typed, AddressLike } from "ethers";
+import { BigNumberish, Typed, AddressLike, parseEther } from "ethers";
 import {
 	instantiateBotRouter,
 	instantiateDexRouter,
 } from "../web3/instantiate";
 import { BotRouter, WETH, spookyDexRouter } from ".";
+import { MyContext } from "../bot";
+import { ParseError, TransactionLoading } from "./mangeToken.handler";
 
 async function getAmountOut(
 	amountInMax: BigNumberish | Typed,
@@ -34,22 +36,33 @@ export async function buyTokenHandler(
 	slippagePercent: number,
 	amountInMax: BigNumberish | Typed,
 	tokenOut: AddressLike,
-	privateKey: string
+	privateKey: string,
+	amountToBuy: string,
+	ctx: MyContext
 ) {
-	//calculate slippage
 	const Weth = WETH;
 	const amountMinOut = await getAmountOut(
 		amountInMax,
 		Weth,
 		tokenOut,
-		slippagePercent,
+		slippagePercent / 100,
 		privateKey
 	);
+	// console.log({ amountMinOut });
 	const botRouter = await instantiateBotRouter(
 		BotRouter,
 		process.env.RPC,
 		privateKey
 	);
-	return await botRouter.buyToken(tokenOut, amountMinOut);
+	await TransactionLoading(ctx);
+	return await botRouter
+		.buyToken(tokenOut, amountMinOut, {
+			value: parseEther(amountToBuy),
+		})
+		.then(async (res) => {
+			console.log("success", { res });
+			await ctx.reply(`${process.env.SCAN_URL}${res.hash}`);
+		})
+		.catch(async (err) => await ParseError(ctx, err));
 	//buy token
 }
